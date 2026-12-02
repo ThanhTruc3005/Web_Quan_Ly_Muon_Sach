@@ -6,6 +6,20 @@ import { requireStaffAuth } from '../middleware/auth.js';
 
 const router = Router();
 
+function toLocalYMD(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysYMD(ymd, days) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return toLocalYMD(dt);
+}
+
 router.get('/', async (req, res) => {
   try {
     const { maDocGia } = req.query;
@@ -21,8 +35,22 @@ router.post('/', async (req, res) => {
   try {
     const { MaDocGia, MaSachList, MaSach, NgayMuon, NgayTra, docGiaInfo } = req.body;
     const bookIds = Array.isArray(MaSachList) ? MaSachList : MaSach ? [MaSach] : [];
-    if (!MaDocGia || bookIds.length === 0 || !NgayMuon || !NgayTra) {
+    if (!MaDocGia || bookIds.length === 0 || !NgayMuon) {
       return res.status(400).json({ message: 'Thiếu thông tin phiếu mượn' });
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(NgayMuon)) {
+      return res.status(400).json({ message: 'Định dạng ngày mượn không hợp lệ' });
+    }
+    const today = toLocalYMD(new Date());
+    const maxNgayMuon = addDaysYMD(today, 7);
+    if (NgayMuon < today || NgayMuon > maxNgayMuon) {
+      return res.status(400).json({
+        message: 'Ngày mượn không được nhỏ hơn hôm nay và không vượt quá 7 ngày kể từ hôm nay'
+      });
+    }
+    const finalNgayTra = NgayTra || addDaysYMD(NgayMuon, 14);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(finalNgayTra) || finalNgayTra < NgayMuon) {
+      return res.status(400).json({ message: 'Ngày trả không hợp lệ' });
     }
 
     let reader = await Docgia.findOne({ MaDocGia: MaDocGia.trim() });
@@ -62,7 +90,7 @@ router.post('/', async (req, res) => {
         MaDocGia: reader.MaDocGia,
         MaSach: maSach,
         NgayMuon,
-        NgayTra,
+        NgayTra: finalNgayTra,
         TrangThai: 'Đang mượn'
       });
       createdRecords.push(record);

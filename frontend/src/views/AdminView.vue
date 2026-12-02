@@ -591,11 +591,24 @@
           <div class="form-row-2">
             <div>
               <label class="field-label">Ngày Mượn</label>
-              <input v-model="borrowModal.data.NgayMuon" type="date" class="input input-sm" required />
+              <input
+                v-model="borrowModal.data.NgayMuon"
+                type="date"
+                :min="minBorrowDate"
+                :max="maxBorrowDate"
+                class="input input-sm"
+                required
+              />
             </div>
             <div>
               <label class="field-label">Hạn Trả</label>
-              <input v-model="borrowModal.data.NgayTra" type="date" class="input input-sm" required />
+              <input
+                v-model="borrowModal.data.NgayTra"
+                type="date"
+                :min="borrowModal.data.NgayMuon"
+                class="input input-sm"
+                required
+              />
             </div>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px">
@@ -609,8 +622,25 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { api } from '../services/api.js';
+
+function toLocalYMD(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysYMD(ymd, days) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return toLocalYMD(dt);
+}
+
+const minBorrowDate = toLocalYMD(new Date());
+const maxBorrowDate = addDaysYMD(minBorrowDate, 7);
 
 const staff = ref(JSON.parse(localStorage.getItem('staff_info') || 'null'));
 const loginForm = ref({ MSNV: 'NV001', Password: '123456' });
@@ -829,13 +859,26 @@ function openDirectBorrowModal() {
     data: {
       MaDocGia: readers.value[0]?.MaDocGia || '',
       MaSach: books.value.find((b) => b.SoQuyen > 0)?.MaSach || '',
-      NgayMuon: new Date().toISOString().split('T')[0],
-      NgayTra: new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
+      NgayMuon: minBorrowDate,
+      NgayTra: addDaysYMD(minBorrowDate, 14)
     }
   };
 }
 
+watch(
+  () => borrowModal.value.data?.NgayMuon,
+  (newDate) => {
+    if (borrowModal.value.show && newDate && /^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
+      borrowModal.value.data.NgayTra = addDaysYMD(newDate, 14);
+    }
+  }
+);
+
 async function saveDirectBorrow() {
+  if (borrowModal.value.data.NgayMuon < minBorrowDate || borrowModal.value.data.NgayMuon > maxBorrowDate) {
+    showToast('Ngày mượn phải từ hôm nay đến tối đa 7 ngày tới', 'error');
+    return;
+  }
   try {
     await api.createBorrow(borrowModal.value.data);
     borrowModal.value.show = false;

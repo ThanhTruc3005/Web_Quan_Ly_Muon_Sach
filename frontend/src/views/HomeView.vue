@@ -306,11 +306,22 @@
               <div class="form-row-2" style="background: var(--warning-soft); padding: 10px; border-radius: 8px">
                 <div>
                   <label class="field-label">Ngày mượn</label>
-                  <input v-model="borrowDates.NgayMuon" type="date" class="input input-sm" />
+                  <input
+                    v-model="borrowDates.NgayMuon"
+                    type="date"
+                    :min="minBorrowDate"
+                    :max="maxBorrowDate"
+                    class="input input-sm"
+                  />
                 </div>
                 <div>
                   <label class="field-label">Ngày hẹn trả</label>
-                  <input v-model="borrowDates.NgayTra" type="date" class="input input-sm" />
+                  <input
+                    v-model="borrowDates.NgayTra"
+                    type="date"
+                    :min="borrowDates.NgayMuon"
+                    class="input input-sm"
+                  />
                 </div>
               </div>
             </template>
@@ -413,8 +424,22 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { api } from '../services/api.js';
+
+function toLocalYMD(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysYMD(ymd, days) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return toLocalYMD(dt);
+}
 
 const books = ref([]);
 const publishers = ref([]);
@@ -435,10 +460,22 @@ const toast = ref({ message: '', type: 'success' });
 
 const currentReader = ref(JSON.parse(localStorage.getItem('docgia') || 'null'));
 
+const minBorrowDate = toLocalYMD(new Date());
+const maxBorrowDate = addDaysYMD(minBorrowDate, 7);
+
 const borrowDates = ref({
-  NgayMuon: new Date().toISOString().split('T')[0],
-  NgayTra: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+  NgayMuon: minBorrowDate,
+  NgayTra: addDaysYMD(minBorrowDate, 14)
 });
+
+watch(
+  () => borrowDates.value.NgayMuon,
+  (newDate) => {
+    if (newDate && /^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
+      borrowDates.value.NgayTra = addDaysYMD(newDate, 14);
+    }
+  }
+);
 
 function showToast(message, type = 'success') {
   toast.value = { message, type };
@@ -562,6 +599,10 @@ function logoutReader() {
 
 async function submitBorrowOrder() {
   if (!currentReader.value || borrowCart.value.length === 0) return;
+  if (borrowDates.value.NgayMuon < minBorrowDate || borrowDates.value.NgayMuon > maxBorrowDate) {
+    showToast('Ngày mượn phải từ hôm nay đến tối đa 7 ngày tới', 'error');
+    return;
+  }
   submittingBorrow.value = true;
   try {
     const payload = {
