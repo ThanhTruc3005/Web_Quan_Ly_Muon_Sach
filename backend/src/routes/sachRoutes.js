@@ -7,13 +7,14 @@ const router = Router();
 
 router.get('/', async (req, res) => {
   try {
-    const { q, maNXB, available } = req.query;
+    const { q, maNXB, chuDe, available } = req.query;
     const filter = {};
     if (maNXB) filter.MaNXB = maNXB;
+    if (chuDe) filter.ChuDe = chuDe;
     if (available === 'true') filter.SoQuyen = { $gt: 0 };
     if (q) {
       const regex = new RegExp(q.trim(), 'i');
-      filter.$or = [{ TenSach: regex }, { TacGia: regex }, { MaSach: regex }];
+      filter.$or = [{ TenSach: regex }, { TacGia: regex }, { MaSach: regex }, { ChuDe: regex }];
     }
     const list = await Sach.find(filter).sort({ createdAt: -1 });
     return res.json(list);

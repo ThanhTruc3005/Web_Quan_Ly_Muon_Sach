@@ -61,26 +61,33 @@
         <div class="pill-list">
           <button
             class="pill"
-            :class="{ active: selectedNXB === '' }"
-            @click="selectedNXB = ''"
+            :class="{ active: selectedCategory === '' }"
+            @click="selectedCategory = ''"
           >
             Tất cả ({{ books.length }})
           </button>
           <button
-            v-for="nxb in publishers"
-            :key="nxb.MaNXB"
+            v-for="cat in categories"
+            :key="cat.name"
             class="pill"
-            :class="{ active: selectedNXB === nxb.MaNXB }"
-            @click="selectedNXB = nxb.MaNXB"
+            :class="{ active: selectedCategory === cat.name }"
+            @click="selectedCategory = cat.name"
           >
-            {{ nxb.TenNXB }} ({{ countBooksByNXB(nxb.MaNXB) }})
+            {{ cat.name }} ({{ cat.count }})
           </button>
         </div>
 
         <div class="filter-controls">
+          <select v-model="selectedNXB" class="input input-sm" style="width: auto; max-width: 170px">
+            <option value="">Tất cả NXB</option>
+            <option v-for="nxb in publishers" :key="nxb.MaNXB" :value="nxb.MaNXB">
+              {{ nxb.TenNXB }}
+            </option>
+          </select>
+
           <label class="checkbox-label">
             <input v-model="onlyAvailable" type="checkbox" />
-            <span>Chỉ hiện sách còn</span>
+            <span>Còn sách</span>
           </label>
 
           <select v-model="sortBy" class="input input-sm" style="width: auto">
@@ -97,11 +104,12 @@
         <div class="status-row">
           <div>
             Hiển thị <strong>{{ filteredBooks.length }}</strong> đầu sách
+            <span v-if="selectedCategory"> · Chủ đề: <strong>{{ selectedCategory }}</strong></span>
             <span v-if="searchQuery"> với từ khóa "{{ searchQuery }}"</span>
-            <span v-if="selectedNXB"> thuộc {{ getNXBName(selectedNXB) }}</span>
+            <span v-if="selectedNXB"> · NXB: {{ getNXBName(selectedNXB) }}</span>
           </div>
           <button
-            v-if="searchQuery || selectedNXB || onlyAvailable"
+            v-if="searchQuery || selectedCategory || selectedNXB || onlyAvailable"
             class="btn btn-ghost btn-sm"
             style="color: var(--primary)"
             @click="resetFilters"
@@ -136,6 +144,9 @@
 
             <div class="book-body">
               <div>
+                <div style="font-size: 11px; color: var(--primary); font-weight: 600; margin-bottom: 3px">
+                  {{ book.ChuDe || 'Tổng hợp' }}
+                </div>
                 <h3 class="book-title" :title="book.TenSach" @click="selectedBook = book">
                   {{ book.TenSach }}
                 </h3>
@@ -199,6 +210,7 @@
             <h2 style="font-size: 18px; margin-bottom: 4px">{{ selectedBook.TenSach }}</h2>
 
             <div class="info-box">
+              <div><strong>Chủ đề:</strong> {{ selectedBook.ChuDe || 'Tổng hợp' }}</div>
               <div><strong>Tác giả:</strong> {{ selectedBook.TacGia }}</div>
               <div>
                 <strong>Nhà xuất bản:</strong>
@@ -385,7 +397,7 @@
 
     <footer class="footer">
       <div class="container footer-inner">
-        <div>Trạm sách · Hệ thống quản lý mượn sách (Vue.js + Node.js + Express.js + MongoDB)</div>
+        <div>Trạm sách · Hệ thống quản lý mượn sách</div>
         <div style="display: flex; gap: 12px">
           <router-link to="/">Trang độc giả</router-link>
           <span>·</span>
@@ -408,6 +420,7 @@ const books = ref([]);
 const publishers = ref([]);
 const loading = ref(true);
 const searchQuery = ref('');
+const selectedCategory = ref('');
 const selectedNXB = ref('');
 const onlyAvailable = ref(false);
 const sortBy = ref('newest');
@@ -459,18 +472,46 @@ function formatDate(dStr) {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+const categories = computed(() => {
+  const order = [
+    'Kinh doanh & Khởi nghiệp',
+    'Công nghệ & Lập trình',
+    'Kỹ năng & Phát triển',
+    'Tổng hợp'
+  ];
+  const counts = new Map();
+  for (const b of books.value) {
+    const name = b.ChuDe || 'Tổng hợp';
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  const result = [];
+  for (const name of order) {
+    if (counts.has(name)) {
+      result.push({ name, count: counts.get(name) });
+      counts.delete(name);
+    }
+  }
+  for (const [name, count] of counts.entries()) {
+    result.push({ name, count });
+  }
+  return result;
+});
+
 const filteredBooks = computed(() => {
   const q = searchQuery.value.toLowerCase().trim();
   const list = books.value.filter((b) => {
+    const cat = b.ChuDe || 'Tổng hợp';
     const matchQ =
       !q ||
       b.TenSach.toLowerCase().includes(q) ||
       b.TacGia.toLowerCase().includes(q) ||
       b.MaSach.toLowerCase().includes(q) ||
+      cat.toLowerCase().includes(q) ||
       getNXBName(b.MaNXB).toLowerCase().includes(q);
+    const matchCategory = !selectedCategory.value || cat === selectedCategory.value;
     const matchNXB = !selectedNXB.value || b.MaNXB === selectedNXB.value;
     const matchStock = !onlyAvailable.value || b.SoQuyen > 0;
-    return matchQ && matchNXB && matchStock;
+    return matchQ && matchCategory && matchNXB && matchStock;
   });
 
   if (sortBy.value === 'newest') {
@@ -489,6 +530,7 @@ const totalDeposit = computed(() =>
 
 function resetFilters() {
   searchQuery.value = '';
+  selectedCategory.value = '';
   selectedNXB.value = '';
   onlyAvailable.value = false;
   sortBy.value = 'newest';

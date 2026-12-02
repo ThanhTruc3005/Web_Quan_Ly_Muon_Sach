@@ -9,6 +9,7 @@ const sachSchema = new mongoose.Schema(
     NamXuatBan: { type: Number, required: true },
     MaNXB: { type: String, required: true, trim: true },
     TacGia: { type: String, required: true, trim: true },
+    ChuDe: { type: String, default: 'Tổng hợp', trim: true },
     HinhAnh: { type: String, default: '' },
     MoTa: { type: String, default: '' }
   },

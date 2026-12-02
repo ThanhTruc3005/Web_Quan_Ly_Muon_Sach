@@ -98,9 +98,13 @@
                   v-model="bookSearch"
                   type="text"
                   class="input input-sm"
-                  style="max-width: 280px"
+                  style="max-width: 240px"
                   placeholder="Tìm mã sách, tên sách, tác giả..."
                 />
+                <select v-model="bookCategoryFilter" class="input input-sm" style="width: auto">
+                  <option value="">Tất cả chủ đề</option>
+                  <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
+                </select>
                 <input
                   v-model="syncQuery"
                   type="text"
@@ -127,6 +131,7 @@
                   <tr>
                     <th>Mã Sách</th>
                     <th>Tên Sách</th>
+                    <th>Chủ Đề</th>
                     <th>Tác Giả</th>
                     <th>Nhà Xuất Bản</th>
                     <th>Năm XB</th>
@@ -139,6 +144,7 @@
                   <tr v-for="b in filteredBooks" :key="b.MaSach">
                     <td class="mono" style="color: var(--primary); font-weight: 700">{{ b.MaSach }}</td>
                     <td style="font-weight: 600">{{ b.TenSach }}</td>
+                    <td>{{ b.ChuDe || 'Tổng hợp' }}</td>
                     <td>{{ b.TacGia }}</td>
                     <td>{{ getNXBName(b.MaNXB) }}</td>
                     <td class="mono">{{ b.NamXuatBan }}</td>
@@ -391,9 +397,17 @@
             <label class="field-label">Tên Sách</label>
             <input v-model="bookModal.data.TenSach" type="text" class="input input-sm" required />
           </div>
-          <div>
-            <label class="field-label">Tác Giả</label>
-            <input v-model="bookModal.data.TacGia" type="text" class="input input-sm" required />
+          <div class="form-row-2">
+            <div>
+              <label class="field-label">Tác Giả</label>
+              <input v-model="bookModal.data.TacGia" type="text" class="input input-sm" required />
+            </div>
+            <div>
+              <label class="field-label">Chủ Đề</label>
+              <select v-model="bookModal.data.ChuDe" class="input input-sm" required>
+                <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
+              </select>
+            </div>
           </div>
           <div class="form-row-3">
             <div>
@@ -611,6 +625,13 @@ const staffs = ref([]);
 const borrows = ref([]);
 
 const bookSearch = ref('');
+const bookCategoryFilter = ref('');
+const categoryOptions = [
+  'Kinh doanh & Khởi nghiệp',
+  'Công nghệ & Lập trình',
+  'Kỹ năng & Phát triển',
+  'Tổng hợp'
+];
 const borrowSearch = ref('');
 const borrowFilter = ref('all');
 const readerSearch = ref('');
@@ -663,13 +684,17 @@ const pendingCount = computed(() => borrows.value.filter((r) => r.TrangThai !== 
 
 const filteredBooks = computed(() => {
   const q = bookSearch.value.toLowerCase().trim();
-  return books.value.filter(
-    (b) =>
+  return books.value.filter((b) => {
+    const cat = b.ChuDe || 'Tổng hợp';
+    const matchQ =
       !q ||
       b.TenSach.toLowerCase().includes(q) ||
       b.TacGia.toLowerCase().includes(q) ||
-      b.MaSach.toLowerCase().includes(q)
-  );
+      b.MaSach.toLowerCase().includes(q) ||
+      cat.toLowerCase().includes(q);
+    const matchCat = !bookCategoryFilter.value || cat === bookCategoryFilter.value;
+    return matchQ && matchCat;
+  });
 });
 
 const filteredBorrows = computed(() => {
@@ -751,7 +776,7 @@ async function handleSyncBooks() {
 
 function openBookModal(book = null) {
   if (book) {
-    bookModal.value = { show: true, isEdit: true, data: { ...book } };
+    bookModal.value = { show: true, isEdit: true, data: { ChuDe: 'Tổng hợp', ...book } };
   } else {
     bookModal.value = {
       show: true,
@@ -760,6 +785,7 @@ function openBookModal(book = null) {
         MaSach: `S${String(books.value.length + 1).padStart(3, '0')}`,
         TenSach: '',
         TacGia: '',
+        ChuDe: 'Kinh doanh & Khởi nghiệp',
         DonGia: 100000,
         SoQuyen: 5,
         NamXuatBan: 2025,

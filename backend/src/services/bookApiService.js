@@ -14,6 +14,20 @@ function normalizePublisherName(rawPublishers) {
   return candidate.length > 40 ? candidate.slice(0, 40) : candidate;
 }
 
+export function classifyBookCategory(text) {
+  const s = (text || '').toLowerCase();
+  if (/(programming|computer|python|lisp|software|javascript|code|data|graphics|visualization|web)/.test(s)) {
+    return 'Công nghệ & Lập trình';
+  }
+  if (/(habit|procrastinat|mental work|distraction|motivation|self-help|self-realization|personal growth|communication skills|atomic)/.test(s)) {
+    return 'Kỹ năng & Phát triển';
+  }
+  if (/(business|entrepreneur|marketing|negotiat|finance|money|wealth|management|leadership|offers|rework|zero to one|start with why)/.test(s)) {
+    return 'Kinh doanh & Khởi nghiệp';
+  }
+  return 'Tổng hợp';
+}
+
 export async function syncBooksFromExternalApi(query = '') {
   const targetUrl = query
     ? `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=16&fields=key,title,author_name,first_publish_year,publisher,cover_i,subject`
@@ -74,6 +88,7 @@ export async function syncBooksFromExternalApi(query = '') {
       : 'Nhiều tác giả';
 
     const subjects = Array.isArray(item.subject) ? item.subject.slice(0, 3).join(', ') : 'Sách tổng hợp';
+    const chuDe = classifyBookCategory(`${cleanTitle} ${subjects}`);
     const year = Number(item.first_publish_year) || 2020;
     const price = 80000 + ((nextBookIndex * 17) % 15) * 10000;
     const stock = 3 + (nextBookIndex % 8);
@@ -86,6 +101,7 @@ export async function syncBooksFromExternalApi(query = '') {
       NamXuatBan: year,
       MaNXB: maNXB,
       TacGia: author,
+      ChuDe: chuDe,
       HinhAnh: coverUrl,
       MoTa: `Chủ đề: ${subjects}. Dữ liệu được đồng bộ từ Open Library API.`
     });
@@ -156,6 +172,12 @@ export async function seedInitialData() {
       console.log(`Synced ${synced.length} books from Open Library API`);
     } catch (err) {
       console.error('Could not sync from Open Library on startup:', err.message);
+    }
+  } else {
+    const booksWithoutCategory = await Sach.find({ $or: [{ ChuDe: { $exists: false } }, { ChuDe: '' }] });
+    for (const b of booksWithoutCategory) {
+      b.ChuDe = classifyBookCategory(`${b.TenSach} ${b.MoTa}`);
+      await b.save();
     }
   }
 
