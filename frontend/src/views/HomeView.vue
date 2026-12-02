@@ -57,8 +57,6 @@
             <span>Phiếu mượn</span>
             <span class="count-pill">{{ borrowCart.length }}</span>
           </button>
-
-          <router-link to="/admin" class="btn btn-outline btn-sm">Admin</router-link>
         </div>
       </div>
     </header>
