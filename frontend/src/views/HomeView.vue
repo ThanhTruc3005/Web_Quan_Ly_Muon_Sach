@@ -320,6 +320,7 @@
                     v-model="borrowDates.NgayTra"
                     type="date"
                     :min="borrowDates.NgayMuon"
+                    :max="maxReturnDate"
                     class="input input-sm"
                   />
                 </div>
@@ -468,6 +469,10 @@ const borrowDates = ref({
   NgayTra: addDaysYMD(minBorrowDate, 14)
 });
 
+const maxReturnDate = computed(() =>
+  borrowDates.value.NgayMuon ? addDaysYMD(borrowDates.value.NgayMuon, 14) : ''
+);
+
 watch(
   () => borrowDates.value.NgayMuon,
   (newDate) => {
@@ -601,6 +606,10 @@ async function submitBorrowOrder() {
   if (!currentReader.value || borrowCart.value.length === 0) return;
   if (borrowDates.value.NgayMuon < minBorrowDate || borrowDates.value.NgayMuon > maxBorrowDate) {
     showToast('Ngày mượn phải từ hôm nay đến tối đa 7 ngày tới', 'error');
+    return;
+  }
+  if (borrowDates.value.NgayTra < borrowDates.value.NgayMuon || borrowDates.value.NgayTra > maxReturnDate.value) {
+    showToast('Ngày trả tối đa 14 ngày tính từ ngày mượn', 'error');
     return;
   }
   submittingBorrow.value = true;

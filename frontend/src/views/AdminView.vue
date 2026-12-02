@@ -606,6 +606,7 @@
                 v-model="borrowModal.data.NgayTra"
                 type="date"
                 :min="borrowModal.data.NgayMuon"
+                :max="maxModalReturnDate"
                 class="input input-sm"
                 required
               />
@@ -874,9 +875,17 @@ watch(
   }
 );
 
+const maxModalReturnDate = computed(() =>
+  borrowModal.value.data?.NgayMuon ? addDaysYMD(borrowModal.value.data.NgayMuon, 14) : ''
+);
+
 async function saveDirectBorrow() {
   if (borrowModal.value.data.NgayMuon < minBorrowDate || borrowModal.value.data.NgayMuon > maxBorrowDate) {
     showToast('Ngày mượn phải từ hôm nay đến tối đa 7 ngày tới', 'error');
+    return;
+  }
+  if (borrowModal.value.data.NgayTra < borrowModal.value.data.NgayMuon || borrowModal.value.data.NgayTra > maxModalReturnDate.value) {
+    showToast('Ngày trả tối đa 14 ngày tính từ ngày mượn', 'error');
     return;
   }
   try {

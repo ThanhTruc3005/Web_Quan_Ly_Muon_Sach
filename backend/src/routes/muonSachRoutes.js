@@ -49,8 +49,11 @@ router.post('/', async (req, res) => {
       });
     }
     const finalNgayTra = NgayTra || addDaysYMD(NgayMuon, 14);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(finalNgayTra) || finalNgayTra < NgayMuon) {
-      return res.status(400).json({ message: 'Ngày trả không hợp lệ' });
+    const maxNgayTra = addDaysYMD(NgayMuon, 14);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(finalNgayTra) || finalNgayTra < NgayMuon || finalNgayTra > maxNgayTra) {
+      return res.status(400).json({
+        message: 'Ngày trả phải từ ngày mượn đến tối đa 14 ngày tính từ ngày mượn'
+      });
     }
 
     let reader = await Docgia.findOne({ MaDocGia: MaDocGia.trim() });
