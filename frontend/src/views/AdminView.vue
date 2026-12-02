@@ -170,6 +170,21 @@
           </section>
 
           <section v-if="activeTab === 'borrow'">
+            <div
+              v-if="overdueBorrowsCount > 0"
+              style="background: var(--warning-soft); border: 1px solid #fde68a; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px"
+            >
+              <div>
+                <strong style="color: var(--warning)">
+                  Có {{ overdueBorrowsCount }} phiếu mượn đã quá hạn trả sách (1-2 ngày+).
+                </strong>
+                Hệ thống tự động cảnh báo khi quá hạn 1-2 ngày hoặc bấm để gửi lại.
+              </div>
+              <button class="btn btn-outline btn-sm" @click="handleSendAllWarnings">
+                Gửi cảnh báo quá hạn
+              </button>
+            </div>
+
             <div class="toolbar">
               <div class="toolbar-left">
                 <input
@@ -182,6 +197,7 @@
                 <select v-model="borrowFilter" class="input input-sm" style="width: auto">
                   <option value="all">Tất cả</option>
                   <option value="Đang mượn">Đang mượn</option>
+                  <option value="Quá hạn">Quá hạn trả</option>
                   <option value="Đã trả">Đã trả</option>
                 </select>
               </div>
@@ -215,13 +231,38 @@
                     <td>
                       <span
                         class="badge"
-                        :class="rec.TrangThai === 'Đã trả' ? 'badge-success' : 'badge-warning'"
+                        :class="
+                          rec.TrangThai === 'Đã trả'
+                            ? 'badge-success'
+                            : rec.SoNgayQuaHan >= 1
+                            ? 'badge-danger'
+                            : 'badge-warning'
+                        "
                       >
-                        {{ rec.TrangThai }}
+                        {{
+                          rec.TrangThai === 'Đã trả'
+                            ? 'Đã trả'
+                            : rec.SoNgayQuaHan >= 1
+                            ? `Quá hạn ${rec.SoNgayQuaHan} ngày`
+                            : 'Đang mượn'
+                        }}
                       </span>
+                      <div
+                        v-if="rec.CanhBaoQuaHan && rec.TrangThai !== 'Đã trả'"
+                        style="font-size: 11px; color: var(--danger); margin-top: 3px"
+                      >
+                        Đã gửi cảnh báo ({{ formatDate(rec.NgayGuiCanhBao) }})
+                      </div>
                     </td>
                     <td>
                       <div style="display: flex; gap: 6px">
+                        <button
+                          v-if="rec.TrangThai !== 'Đã trả' && rec.SoNgayQuaHan >= 1"
+                          class="btn btn-outline btn-sm"
+                          @click="handleSendSingleWarning(rec)"
+                        >
+                          Gửi cảnh báo
+                        </button>
                         <button
                           v-if="rec.TrangThai !== 'Đã trả'"
                           class="btn btn-success btn-sm"
@@ -713,6 +754,10 @@ function formatDate(dStr) {
 
 const pendingCount = computed(() => borrows.value.filter((r) => r.TrangThai !== 'Đã trả').length);
 
+const overdueBorrowsCount = computed(
+  () => borrows.value.filter((r) => r.TrangThai === 'Đang mượn' && r.SoNgayQuaHan >= 1).length
+);
+
 const filteredBooks = computed(() => {
   const q = bookSearch.value.toLowerCase().trim();
   return books.value.filter((b) => {
@@ -732,7 +777,12 @@ const filteredBorrows = computed(() => {
   const q = borrowSearch.value.toLowerCase().trim();
   return borrows.value.filter((r) => {
     const matchQ = !q || r.MaDocGia.toLowerCase().includes(q) || r.MaSach.toLowerCase().includes(q);
-    const matchStatus = borrowFilter.value === 'all' || r.TrangThai === borrowFilter.value;
+    let matchStatus = true;
+    if (borrowFilter.value === 'Quá hạn') {
+      matchStatus = r.TrangThai === 'Đang mượn' && r.SoNgayQuaHan >= 1;
+    } else if (borrowFilter.value !== 'all') {
+      matchStatus = r.TrangThai === borrowFilter.value;
+    }
     return matchQ && matchStatus;
   });
 });
@@ -902,6 +952,26 @@ async function handleReturnBook(rec) {
   try {
     await api.returnBorrow(rec._id);
     showToast('Đã xác nhận trả sách');
+    await loadAll();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleSendAllWarnings() {
+  try {
+    const res = await api.sendOverdueWarnings();
+    showToast(res.message);
+    await loadAll();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleSendSingleWarning(rec) {
+  try {
+    await api.sendBorrowWarning(rec._id);
+    showToast(`Đã gửi cảnh báo cho ${rec.MaDocGia}`);
     await loadAll();
   } catch (err) {
     showToast(err.message, 'error');

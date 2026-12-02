@@ -33,7 +33,14 @@
             </span>
 
             <button class="btn btn-ghost btn-sm" @click="openHistoryModal">
-              Lịch sử mượn
+              <span>Lịch sử mượn</span>
+              <span
+                v-if="overdueWarnings.length > 0"
+                class="badge badge-danger"
+                style="margin-left: 4px"
+              >
+                {{ overdueWarnings.length }} quá hạn
+              </span>
             </button>
 
             <button class="btn btn-outline btn-sm" @click="logoutReader">
@@ -101,6 +108,20 @@
 
     <main class="main-content">
       <div class="container">
+        <div
+          v-if="overdueWarnings.length > 0"
+          style="background: var(--danger-soft); border: 1px solid #fecaca; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px"
+        >
+          <div style="font-weight: 700; color: var(--danger); font-size: 14px; margin-bottom: 6px">
+            Cảnh báo quá hạn trả sách ({{ overdueWarnings.length }} cuốn)
+          </div>
+          <ul style="padding-left: 18px; font-size: 13px; color: var(--text); display: grid; gap: 4px">
+            <li v-for="w in overdueWarnings" :key="w._id">
+              {{ w.NoiDungCanhBao || `Sách ${getBookTitle(w.MaSach)} (${w.MaSach}) đã quá hạn trả ${w.SoNgayQuaHan} ngày (hạn: ${formatDate(w.NgayTra)}).` }}
+            </li>
+          </ul>
+        </div>
+
         <div class="status-row">
           <div>
             Hiển thị <strong>{{ filteredBooks.length }}</strong> đầu sách
@@ -395,10 +416,28 @@
                 <td>
                   <span
                     class="badge"
-                    :class="rec.TrangThai === 'Đã trả' ? 'badge-success' : 'badge-warning'"
+                    :class="
+                      rec.TrangThai === 'Đã trả'
+                        ? 'badge-success'
+                        : rec.SoNgayQuaHan >= 1
+                        ? 'badge-danger'
+                        : 'badge-warning'
+                    "
                   >
-                    {{ rec.TrangThai }}
+                    {{
+                      rec.TrangThai === 'Đã trả'
+                        ? 'Đã trả'
+                        : rec.SoNgayQuaHan >= 1
+                        ? `Quá hạn ${rec.SoNgayQuaHan} ngày`
+                        : 'Đang mượn'
+                    }}
                   </span>
+                  <div
+                    v-if="rec.CanhBaoQuaHan && rec.TrangThai !== 'Đã trả'"
+                    style="font-size: 11px; color: var(--danger); margin-top: 4px"
+                  >
+                    {{ rec.NoiDungCanhBao }}
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -456,6 +495,7 @@ const isHistoryOpen = ref(false);
 const submittingBorrow = ref(false);
 const failedImages = ref({});
 const borrowCart = ref([]);
+const myBorrows = ref([]);
 const historyRecords = ref([]);
 const toast = ref({ message: '', type: 'success' });
 
@@ -570,6 +610,12 @@ const totalDeposit = computed(() =>
   borrowCart.value.reduce((sum, item) => sum + Number(item.DonGia || 0), 0)
 );
 
+const overdueWarnings = computed(() =>
+  myBorrows.value.filter(
+    (r) => r.TrangThai === 'Đang mượn' && (r.SoNgayQuaHan >= 1 || r.CanhBaoQuaHan)
+  )
+);
+
 function resetFilters() {
   searchQuery.value = '';
   selectedCategory.value = '';
@@ -599,6 +645,7 @@ function logoutReader() {
   localStorage.removeItem('reader_token');
   localStorage.removeItem('docgia');
   currentReader.value = null;
+  myBorrows.value = [];
   showToast('Đã đăng xuất');
 }
 
@@ -645,9 +692,16 @@ async function openHistoryModal() {
 async function fetchData() {
   loading.value = true;
   try {
-    const [bookData, pubData] = await Promise.all([api.getBooks(), api.getPublishers()]);
+    const requests = [api.getBooks(), api.getPublishers()];
+    if (currentReader.value) {
+      requests.push(api.getBorrows(currentReader.value.MaDocGia));
+    }
+    const [bookData, pubData, readerBorrows] = await Promise.all(requests);
     books.value = bookData;
     publishers.value = pubData;
+    if (readerBorrows) {
+      myBorrows.value = readerBorrows;
+    }
   } catch (err) {
     showToast(err.message, 'error');
   } finally {

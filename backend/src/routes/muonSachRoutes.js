@@ -20,12 +20,124 @@ function addDaysYMD(ymd, days) {
   return toLocalYMD(dt);
 }
 
+function diffDaysYMD(fromYMD, toYMD) {
+  if (!fromYMD || !toYMD) return 0;
+  const [y1, m1, d1] = fromYMD.split('-').map(Number);
+  const [y2, m2, d2] = toYMD.split('-').map(Number);
+  const t1 = new Date(y1, m1 - 1, d1).getTime();
+  const t2 = new Date(y2, m2 - 1, d2).getTime();
+  return Math.floor((t2 - t1) / 86400000);
+}
+
+function buildWarningText(bookTitle, maSach, ngayTra, overdueDays) {
+  if (overdueDays <= 2) {
+    return `Cảnh báo: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Vui lòng hoàn trả sách sớm!`;
+  }
+  return `Cảnh báo nghiêm trọng: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Vui lòng trả sách ngay!`;
+}
+
+export async function syncOverdueWarnings() {
+  const today = toLocalYMD(new Date());
+  const activeBorrows = await TheoDoiMuonSach.find({
+    TrangThai: 'Đang mượn',
+    NgayTra: { $lt: today }
+  });
+
+  if (activeBorrows.length === 0) return [];
+
+  const books = await Sach.find({});
+  const bookMap = new Map(books.map((b) => [b.MaSach, b.TenSach]));
+  const updatedList = [];
+
+  for (const rec of activeBorrows) {
+    const overdueDays = diffDaysYMD(rec.NgayTra, today);
+    if (overdueDays >= 1) {
+      const bookTitle = bookMap.get(rec.MaSach) || rec.MaSach;
+      const msg = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
+      if (!rec.CanhBaoQuaHan || rec.NoiDungCanhBao !== msg) {
+        rec.CanhBaoQuaHan = true;
+        rec.NoiDungCanhBao = msg;
+        rec.NgayGuiCanhBao = today;
+        await rec.save();
+        updatedList.push(rec);
+      }
+    }
+  }
+  return updatedList;
+}
+
 router.get('/', async (req, res) => {
   try {
+    await syncOverdueWarnings();
     const { maDocGia } = req.query;
     const filter = maDocGia ? { MaDocGia: maDocGia.trim() } : {};
     const list = await TheoDoiMuonSach.find(filter).sort({ createdAt: -1 });
-    return res.json(list);
+    const today = toLocalYMD(new Date());
+    const enriched = list.map((item) => {
+      const obj = item.toObject();
+      obj.SoNgayQuaHan =
+        obj.TrangThai === 'Đang mượn' ? Math.max(0, diffDaysYMD(obj.NgayTra, today)) : 0;
+      return obj;
+    });
+    return res.json(enriched);
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+router.post('/canh-bao-qua-han', requireStaffAuth, async (req, res) => {
+  try {
+    const today = toLocalYMD(new Date());
+    const activeBorrows = await TheoDoiMuonSach.find({
+      TrangThai: 'Đang mượn',
+      NgayTra: { $lt: today }
+    });
+    const books = await Sach.find({});
+    const bookMap = new Map(books.map((b) => [b.MaSach, b.TenSach]));
+
+    let count = 0;
+    for (const rec of activeBorrows) {
+      const overdueDays = diffDaysYMD(rec.NgayTra, today);
+      if (overdueDays >= 1) {
+        const bookTitle = bookMap.get(rec.MaSach) || rec.MaSach;
+        rec.CanhBaoQuaHan = true;
+        rec.NoiDungCanhBao = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
+        rec.NgayGuiCanhBao = today;
+        await rec.save();
+        count += 1;
+      }
+    }
+
+    return res.json({
+      message: count > 0
+        ? `Đã gửi cảnh báo quá hạn cho ${count} phiếu mượn`
+        : 'Không có phiếu mượn nào quá hạn',
+      count
+    });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+router.post('/:id/canh-bao', requireStaffAuth, async (req, res) => {
+  try {
+    const rec = await TheoDoiMuonSach.findById(req.params.id);
+    if (!rec) return res.status(404).json({ message: 'Không tìm thấy phiếu mượn' });
+    if (rec.TrangThai === 'Đã trả') {
+      return res.status(400).json({ message: 'Phiếu mượn này đã được trả' });
+    }
+    const today = toLocalYMD(new Date());
+    const overdueDays = diffDaysYMD(rec.NgayTra, today);
+    if (overdueDays < 1) {
+      return res.status(400).json({ message: 'Phiếu mượn này chưa quá hạn trả' });
+    }
+    const book = await Sach.findOne({ MaSach: rec.MaSach });
+    const bookTitle = book ? book.TenSach : rec.MaSach;
+    rec.CanhBaoQuaHan = true;
+    rec.NoiDungCanhBao = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
+    rec.NgayGuiCanhBao = today;
+    await rec.save();
+    return res.json(rec);
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -117,7 +229,7 @@ router.put('/:id/tra', requireStaffAuth, async (req, res) => {
     }
 
     record.TrangThai = 'Đã trả';
-    record.NgayTra = new Date().toISOString().split('T')[0];
+    record.NgayTra = toLocalYMD(new Date());
     await record.save();
 
     await Sach.findOneAndUpdate({ MaSach: record.MaSach }, { $inc: { SoQuyen: 1 } });

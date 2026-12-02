@@ -101,6 +101,12 @@ export const api = {
   returnBorrow(id) {
     return request(`/muonsach/${encodeURIComponent(id)}/tra`, { method: 'PUT' });
   },
+  sendOverdueWarnings() {
+    return request('/muonsach/canh-bao-qua-han', { method: 'POST' });
+  },
+  sendBorrowWarning(id) {
+    return request(`/muonsach/${encodeURIComponent(id)}/canh-bao`, { method: 'POST' });
+  },
   deleteBorrow(id) {
     return request(`/muonsach/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
