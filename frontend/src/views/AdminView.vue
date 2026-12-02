@@ -11,7 +11,7 @@
           <div>
             <div class="brand-title">Trạm <span>sách</span> · Quản Trị</div>
             <div class="brand-sub">
-              {{ staff ? `${staff.HoTenNV} (${staff.MSNV}) · ${staff.Chucvu}` : 'Cổng Thủ Thư' }}
+              {{ staff ? `${staff.HoTenNV} (${staff.MSNV}) · ${staff.Chucvu}` : 'Cổng Quản Trị Admin' }}
             </div>
           </div>
         </div>
@@ -70,9 +70,9 @@
     <main class="main-content">
       <div class="container">
         <div v-if="!staff" class="login-box">
-          <h2 style="font-size: 18px; margin-bottom: 6px">Đăng nhập Thủ thư</h2>
+          <h2 style="font-size: 18px; margin-bottom: 6px">Đăng nhập Admin</h2>
           <p style="font-size: 13px; color: var(--muted); margin-bottom: 16px">
-            Tài khoản mặc định: <strong class="mono">NV001</strong> / <strong class="mono">123456</strong>
+            Tài khoản Admin: <strong class="mono">NV001</strong> / <strong class="mono">123456</strong>
           </p>
 
           <form class="form-grid" @submit.prevent="handleLogin">
@@ -465,6 +465,10 @@
             <label class="field-label">Địa Chỉ</label>
             <input v-model="readerModal.data.DiaChi" type="text" class="input input-sm" />
           </div>
+          <div>
+            <label class="field-label">Mật Khẩu {{ readerModal.isEdit ? '(Để trống nếu giữ nguyên)' : '' }}</label>
+            <input v-model="readerModal.data.Password" type="password" class="input input-sm" placeholder="Mặc định 123456" />
+          </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px">
             <button type="button" class="btn btn-outline btn-sm" @click="readerModal.show = false">Hủy</button>
             <button type="submit" class="btn btn-primary btn-sm">Lưu</button>
@@ -839,7 +843,7 @@ async function removeBorrow(rec) {
 
 function openReaderModal(reader = null) {
   if (reader) {
-    readerModal.value = { show: true, isEdit: true, data: { ...reader } };
+    readerModal.value = { show: true, isEdit: true, data: { ...reader, Password: '' } };
   } else {
     readerModal.value = {
       show: true,
@@ -851,7 +855,8 @@ function openReaderModal(reader = null) {
         NgaySinh: '2003-01-01',
         Phai: 'Nam',
         DiaChi: '',
-        DienThoai: ''
+        DienThoai: '',
+        Password: ''
       }
     };
   }

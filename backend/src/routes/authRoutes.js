@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import NhanVien from '../models/NhanVien.js';
 import Docgia from '../models/Docgia.js';
-import { verifyPassword, signToken } from '../utils/crypto.js';
+import { hashPassword, verifyPassword, signToken, verifyToken } from '../utils/crypto.js';
 
 const router = Router();
 
@@ -33,18 +33,20 @@ router.post('/nhanvien/login', async (req, res) => {
 
 router.post('/docgia/login', async (req, res) => {
   try {
-    const { MaDocGia, DienThoai } = req.body;
-    if (!MaDocGia || !DienThoai) {
-      return res.status(400).json({ message: 'Vui lòng nhập mã độc giả và số điện thoại' });
+    const { identifier, MaDocGia, DienThoai, Password } = req.body;
+    const key = (identifier || MaDocGia || DienThoai || '').trim();
+    if (!key || !Password) {
+      return res.status(400).json({ message: 'Vui lòng nhập mã độc giả / số điện thoại và mật khẩu' });
     }
     const reader = await Docgia.findOne({
-      MaDocGia: MaDocGia.trim(),
-      DienThoai: DienThoai.trim()
+      $or: [{ MaDocGia: key }, { DienThoai: key }]
     });
-    if (!reader) {
-      return res.status(401).json({ message: 'Không tìm thấy độc giả hoặc số điện thoại không khớp' });
+    if (!reader || !verifyPassword(Password, reader.Password)) {
+      return res.status(401).json({ message: 'Sai thông tin đăng nhập hoặc mật khẩu' });
     }
-    return res.json({ docGia: reader });
+    const token = signToken({ role: 'reader', MaDocGia: reader.MaDocGia });
+    const { Password: _, ...safeReader } = reader.toObject();
+    return res.json({ token, docGia: safeReader });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -52,29 +54,53 @@ router.post('/docgia/login', async (req, res) => {
 
 router.post('/docgia/register', async (req, res) => {
   try {
-    const { HoLot, Ten, NgaySinh, Phai, DiaChi, DienThoai } = req.body;
-    if (!Ten || !DienThoai) {
-      return res.status(400).json({ message: 'Vui lòng nhập tên và số điện thoại' });
+    const { HoLot, Ten, NgaySinh, Phai, DiaChi, DienThoai, Password } = req.body;
+    if (!HoLot || !Ten || !DienThoai || !Password) {
+      return res.status(400).json({ message: 'Vui lòng nhập đầy đủ họ tên, số điện thoại và mật khẩu' });
     }
+    const phoneExists = await Docgia.exists({ DienThoai: DienThoai.trim() });
+    if (phoneExists) {
+      return res.status(409).json({ message: 'Số điện thoại này đã được đăng ký' });
+    }
+
     let nextIndex = (await Docgia.countDocuments()) + 1;
     let maDocGia = `DG${String(nextIndex).padStart(3, '0')}`;
     while (await Docgia.exists({ MaDocGia: maDocGia })) {
       nextIndex += 1;
       maDocGia = `DG${String(nextIndex).padStart(3, '0')}`;
     }
+
     const created = await Docgia.create({
       MaDocGia: maDocGia,
-      HoLot: HoLot || '',
-      Ten,
+      HoLot: HoLot.trim(),
+      Ten: Ten.trim(),
       NgaySinh: NgaySinh || '',
       Phai: Phai || 'Nam',
       DiaChi: DiaChi || '',
-      DienThoai
+      DienThoai: DienThoai.trim(),
+      Password: hashPassword(Password)
     });
-    return res.status(201).json({ docGia: created });
+
+    const token = signToken({ role: 'reader', MaDocGia: created.MaDocGia });
+    const { Password: _, ...safeReader } = created.toObject();
+    return res.status(201).json({ token, docGia: safeReader });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
+});
+
+router.get('/me', async (req, res) => {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const payload = verifyToken(token);
+  if (!payload) return res.status(401).json({ message: 'Chưa đăng nhập' });
+
+  if (payload.role === 'staff') {
+    const staff = await NhanVien.findOne({ MSNV: payload.MSNV }, '-Password');
+    return res.json({ role: 'staff', user: staff });
+  }
+  const reader = await Docgia.findOne({ MaDocGia: payload.MaDocGia }, '-Password');
+  return res.json({ role: 'reader', user: reader });
 });
 
 export default router;

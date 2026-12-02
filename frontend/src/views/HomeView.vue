@@ -24,22 +24,34 @@
         </div>
 
         <div class="actions">
-          <button class="btn btn-ghost" @click="openReaderModal">
-            <span>{{ currentReader ? currentReader.HoLot + ' ' + currentReader.Ten : 'Độc giả' }}</span>
-          </button>
+          <template v-if="currentReader">
+            <span style="font-size: 13px; font-weight: 600">
+              {{ currentReader.HoLot }} {{ currentReader.Ten }}
+              <span class="mono" style="color: var(--muted); font-size: 12px">
+                ({{ currentReader.MaDocGia }})
+              </span>
+            </span>
 
-          <button class="btn btn-ghost" @click="openHistoryModal">
-            <span>Lịch sử mượn</span>
-          </button>
+            <button class="btn btn-ghost btn-sm" @click="openHistoryModal">
+              Lịch sử mượn
+            </button>
 
-          <button class="btn btn-primary" @click="isCartOpen = true">
+            <button class="btn btn-outline btn-sm" @click="logoutReader">
+              Đăng xuất
+            </button>
+          </template>
+
+          <template v-else>
+            <router-link to="/login" class="btn btn-outline btn-sm">Đăng nhập</router-link>
+            <router-link to="/register" class="btn btn-ghost btn-sm">Đăng ký</router-link>
+          </template>
+
+          <button class="btn btn-primary btn-sm" @click="isCartOpen = true">
             <span>Phiếu mượn</span>
             <span class="count-pill">{{ borrowCart.length }}</span>
           </button>
 
-          <router-link to="/admin" class="btn btn-outline btn-sm">
-            Thủ thư
-          </router-link>
+          <router-link to="/admin" class="btn btn-outline btn-sm">Admin</router-link>
         </div>
       </div>
     </header>
@@ -270,55 +282,37 @@
           </div>
 
           <div style="border-top: 1px solid var(--border); padding-top: 14px" class="form-grid">
-            <div style="display: flex; justify-content: space-between; align-items: center">
-              <strong style="font-size: 13px">Thông tin độc giả</strong>
-              <button class="btn btn-ghost btn-sm" style="color: var(--primary)" @click="openReaderModal">
-                Đổi / Đăng ký thẻ
-              </button>
-            </div>
+            <template v-if="currentReader">
+              <strong style="font-size: 13px">Thông tin độc giả mượn</strong>
+              <div class="info-box" style="margin: 0">
+                <div><strong>Mã ĐG:</strong> <span class="mono">{{ currentReader.MaDocGia }}</span></div>
+                <div><strong>Họ tên:</strong> {{ currentReader.HoLot }} {{ currentReader.Ten }}</div>
+                <div><strong>Điện thoại:</strong> {{ currentReader.DienThoai }}</div>
+                <div><strong>Địa chỉ:</strong> {{ currentReader.DiaChi }}</div>
+              </div>
 
-            <div class="form-row-3">
-              <div>
-                <label class="field-label">Mã ĐG</label>
-                <input v-model="borrowForm.MaDocGia" type="text" class="input input-sm mono" />
+              <div class="form-row-2" style="background: var(--warning-soft); padding: 10px; border-radius: 8px">
+                <div>
+                  <label class="field-label">Ngày mượn</label>
+                  <input v-model="borrowDates.NgayMuon" type="date" class="input input-sm" />
+                </div>
+                <div>
+                  <label class="field-label">Ngày hẹn trả</label>
+                  <input v-model="borrowDates.NgayTra" type="date" class="input input-sm" />
+                </div>
               </div>
-              <div>
-                <label class="field-label">Họ lót</label>
-                <input v-model="borrowForm.HoLot" type="text" class="input input-sm" />
-              </div>
-              <div>
-                <label class="field-label">Tên</label>
-                <input v-model="borrowForm.Ten" type="text" class="input input-sm" />
-              </div>
-            </div>
+            </template>
 
-            <div class="form-row-2">
-              <div>
-                <label class="field-label">Điện thoại</label>
-                <input v-model="borrowForm.DienThoai" type="text" class="input input-sm" />
+            <div v-else class="empty-state" style="padding: 20px 14px">
+              <div style="font-weight: 600; color: var(--text); margin-bottom: 6px">
+                Vui lòng đăng nhập tài khoản Độc giả
               </div>
-              <div>
-                <label class="field-label">Phái</label>
-                <select v-model="borrowForm.Phai" class="input input-sm">
-                  <option value="Nam">Nam</option>
-                  <option value="Nữ">Nữ</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label class="field-label">Địa chỉ</label>
-              <input v-model="borrowForm.DiaChi" type="text" class="input input-sm" />
-            </div>
-
-            <div class="form-row-2" style="background: var(--warning-soft); padding: 10px; border-radius: 8px">
-              <div>
-                <label class="field-label">Ngày mượn</label>
-                <input v-model="borrowForm.NgayMuon" type="date" class="input input-sm" />
-              </div>
-              <div>
-                <label class="field-label">Ngày hẹn trả</label>
-                <input v-model="borrowForm.NgayTra" type="date" class="input input-sm" />
+              <p style="font-size: 12px; margin-bottom: 12px">
+                Bạn cần đăng nhập hoặc đăng ký thẻ mới để gửi phiếu mượn sách.
+              </p>
+              <div style="display: flex; gap: 8px; justify-content: center">
+                <router-link to="/login" class="btn btn-primary btn-sm">Đăng nhập</router-link>
+                <router-link to="/register" class="btn btn-outline btn-sm">Đăng ký thẻ</router-link>
               </div>
             </div>
           </div>
@@ -334,7 +328,7 @@
           <button
             class="btn btn-primary"
             style="width: 100%"
-            :disabled="borrowCart.length === 0 || submittingBorrow"
+            :disabled="!currentReader || borrowCart.length === 0 || submittingBorrow"
             @click="submitBorrowOrder"
           >
             {{ submittingBorrow ? 'Đang gửi phiếu...' : 'Xác nhận mượn sách' }}
@@ -343,94 +337,11 @@
       </div>
     </div>
 
-    <div v-if="isReaderModalOpen" class="modal-backdrop" @click.self="isReaderModalOpen = false">
-      <div class="modal-card modal-sm">
-        <div class="modal-header">
-          <div class="modal-title">{{ readerMode === 'login' ? 'Đăng nhập thẻ độc giả' : 'Đăng ký thẻ độc giả mới' }}</div>
-          <button class="close-btn" @click="isReaderModalOpen = false">&times;</button>
-        </div>
-
-        <div style="display: flex; gap: 8px; margin-bottom: 14px">
-          <button
-            class="pill"
-            :class="{ active: readerMode === 'login' }"
-            @click="readerMode = 'login'"
-          >
-            Đã có thẻ
-          </button>
-          <button
-            class="pill"
-            :class="{ active: readerMode === 'register' }"
-            @click="readerMode = 'register'"
-          >
-            Đăng ký thẻ mới
-          </button>
-        </div>
-
-        <form v-if="readerMode === 'login'" class="form-grid" @submit.prevent="handleReaderLogin">
-          <div>
-            <label class="field-label">Mã độc giả (VD: DG001)</label>
-            <input v-model="readerLoginForm.MaDocGia" type="text" class="input" required />
-          </div>
-          <div>
-            <label class="field-label">Số điện thoại (VD: 0918123456)</label>
-            <input v-model="readerLoginForm.DienThoai" type="text" class="input" required />
-          </div>
-          <button type="submit" class="btn btn-primary" style="margin-top: 6px">Đăng nhập</button>
-        </form>
-
-        <form v-else class="form-grid" @submit.prevent="handleReaderRegister">
-          <div class="form-row-2">
-            <div>
-              <label class="field-label">Họ lót</label>
-              <input v-model="readerRegForm.HoLot" type="text" class="input" required />
-            </div>
-            <div>
-              <label class="field-label">Tên</label>
-              <input v-model="readerRegForm.Ten" type="text" class="input" required />
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div>
-              <label class="field-label">Ngày sinh</label>
-              <input v-model="readerRegForm.NgaySinh" type="date" class="input" />
-            </div>
-            <div>
-              <label class="field-label">Phái</label>
-              <select v-model="readerRegForm.Phai" class="input">
-                <option value="Nam">Nam</option>
-                <option value="Nữ">Nữ</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label class="field-label">Số điện thoại</label>
-            <input v-model="readerRegForm.DienThoai" type="text" class="input" required />
-          </div>
-          <div>
-            <label class="field-label">Địa chỉ</label>
-            <input v-model="readerRegForm.DiaChi" type="text" class="input" />
-          </div>
-          <button type="submit" class="btn btn-primary" style="margin-top: 6px">Tạo thẻ độc giả</button>
-        </form>
-      </div>
-    </div>
-
     <div v-if="isHistoryOpen" class="modal-backdrop" @click.self="isHistoryOpen = false">
       <div class="modal-card">
         <div class="modal-header">
-          <div class="modal-title">Lịch sử mượn trả (TheoDoiMuonSach)</div>
+          <div class="modal-title">Lịch sử mượn trả ({{ currentReader?.MaDocGia }})</div>
           <button class="close-btn" @click="isHistoryOpen = false">&times;</button>
-        </div>
-
-        <div style="display: flex; gap: 8px; margin-bottom: 12px">
-          <input
-            v-model="historyMaDocGia"
-            type="text"
-            class="input input-sm"
-            placeholder="Nhập mã độc giả (VD: DG001)"
-          />
-          <button class="btn btn-primary btn-sm" @click="loadHistory">Tra cứu</button>
         </div>
 
         <div class="table-wrap">
@@ -448,7 +359,7 @@
             <tbody>
               <tr v-if="historyRecords.length === 0">
                 <td colspan="6" style="text-align: center; color: var(--muted); padding: 20px">
-                  Không có dữ liệu mượn sách cho mã độc giả này.
+                  Bạn chưa có lượt mượn sách nào.
                 </td>
               </tr>
               <tr v-for="rec in historyRecords" :key="rec._id">
@@ -478,8 +389,10 @@
         <div style="display: flex; gap: 12px">
           <router-link to="/">Trang độc giả</router-link>
           <span>·</span>
+          <router-link to="/login">Đăng nhập / Đăng ký</router-link>
+          <span>·</span>
           <router-link to="/admin" style="color: var(--primary); font-weight: 600">
-            Cổng thủ thư
+            Cổng Admin
           </router-link>
         </div>
       </div>
@@ -501,46 +414,17 @@ const sortBy = ref('newest');
 const selectedBook = ref(null);
 const isCartOpen = ref(false);
 const isHistoryOpen = ref(false);
-const isReaderModalOpen = ref(false);
-const readerMode = ref('login');
 const submittingBorrow = ref(false);
 const failedImages = ref({});
 const borrowCart = ref([]);
 const historyRecords = ref([]);
-const historyMaDocGia = ref('DG001');
 const toast = ref({ message: '', type: 'success' });
 
-const savedReader = JSON.parse(localStorage.getItem('docgia') || 'null');
-const currentReader = ref(
-  savedReader || {
-    MaDocGia: 'DG001',
-    HoLot: 'Nguyễn Văn',
-    Ten: 'An',
-    DienThoai: '0918123456',
-    Phai: 'Nam',
-    DiaChi: 'Xuân Khánh, Ninh Kiều, Cần Thơ'
-  }
-);
+const currentReader = ref(JSON.parse(localStorage.getItem('docgia') || 'null'));
 
-const borrowForm = ref({
-  MaDocGia: currentReader.value.MaDocGia,
-  HoLot: currentReader.value.HoLot,
-  Ten: currentReader.value.Ten,
-  DienThoai: currentReader.value.DienThoai,
-  Phai: currentReader.value.Phai || 'Nam',
-  DiaChi: currentReader.value.DiaChi || '',
+const borrowDates = ref({
   NgayMuon: new Date().toISOString().split('T')[0],
   NgayTra: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-});
-
-const readerLoginForm = ref({ MaDocGia: 'DG001', DienThoai: '0918123456' });
-const readerRegForm = ref({
-  HoLot: '',
-  Ten: '',
-  NgaySinh: '2003-01-01',
-  Phai: 'Nam',
-  DienThoai: '',
-  DiaChi: ''
 });
 
 function showToast(message, type = 'success') {
@@ -627,60 +511,22 @@ function addToCart(book) {
   showToast(`Đã thêm "${book.TenSach}"`);
 }
 
-function syncBorrowFormWithReader(reader) {
-  currentReader.value = reader;
-  localStorage.setItem('docgia', JSON.stringify(reader));
-  borrowForm.value.MaDocGia = reader.MaDocGia;
-  borrowForm.value.HoLot = reader.HoLot;
-  borrowForm.value.Ten = reader.Ten;
-  borrowForm.value.DienThoai = reader.DienThoai;
-  borrowForm.value.Phai = reader.Phai || 'Nam';
-  borrowForm.value.DiaChi = reader.DiaChi || '';
-  historyMaDocGia.value = reader.MaDocGia;
-}
-
-function openReaderModal() {
-  isReaderModalOpen.value = true;
-}
-
-async function handleReaderLogin() {
-  try {
-    const res = await api.readerLogin(readerLoginForm.value);
-    syncBorrowFormWithReader(res.docGia);
-    isReaderModalOpen.value = false;
-    showToast(`Xin chào ${res.docGia.HoLot} ${res.docGia.Ten}`);
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-}
-
-async function handleReaderRegister() {
-  try {
-    const res = await api.readerRegister(readerRegForm.value);
-    syncBorrowFormWithReader(res.docGia);
-    isReaderModalOpen.value = false;
-    showToast(`Đã tạo thẻ ${res.docGia.MaDocGia}`);
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
+function logoutReader() {
+  localStorage.removeItem('reader_token');
+  localStorage.removeItem('docgia');
+  currentReader.value = null;
+  showToast('Đã đăng xuất');
 }
 
 async function submitBorrowOrder() {
-  if (borrowCart.value.length === 0) return;
+  if (!currentReader.value || borrowCart.value.length === 0) return;
   submittingBorrow.value = true;
   try {
     const payload = {
-      MaDocGia: borrowForm.value.MaDocGia,
+      MaDocGia: currentReader.value.MaDocGia,
       MaSachList: borrowCart.value.map((b) => b.MaSach),
-      NgayMuon: borrowForm.value.NgayMuon,
-      NgayTra: borrowForm.value.NgayTra,
-      docGiaInfo: {
-        HoLot: borrowForm.value.HoLot,
-        Ten: borrowForm.value.Ten,
-        DienThoai: borrowForm.value.DienThoai,
-        Phai: borrowForm.value.Phai,
-        DiaChi: borrowForm.value.DiaChi
-      }
+      NgayMuon: borrowDates.value.NgayMuon,
+      NgayTra: borrowDates.value.NgayTra
     };
     const res = await api.createBorrow(payload);
     borrowCart.value = [];
@@ -694,18 +540,14 @@ async function submitBorrowOrder() {
   }
 }
 
-async function loadHistory() {
+async function openHistoryModal() {
+  if (!currentReader.value) return;
+  isHistoryOpen.value = true;
   try {
-    historyRecords.value = await api.getBorrows(historyMaDocGia.value.trim());
+    historyRecords.value = await api.getBorrows(currentReader.value.MaDocGia);
   } catch (err) {
     showToast(err.message, 'error');
   }
-}
-
-async function openHistoryModal() {
-  historyMaDocGia.value = borrowForm.value.MaDocGia;
-  isHistoryOpen.value = true;
-  await loadHistory();
 }
 
 async function fetchData() {

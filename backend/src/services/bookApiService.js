@@ -103,24 +103,14 @@ export async function syncBooksFromExternalApi(query = '') {
 export async function seedInitialData() {
   const staffCount = await NhanVien.countDocuments();
   if (staffCount === 0) {
-    await NhanVien.create([
-      {
-        MSNV: 'NV001',
-        HoTenNV: 'Trần Minh Đức',
-        Password: hashPassword('123456'),
-        Chucvu: 'Thủ thư trưởng',
-        Diachi: 'Ninh Kiều, Cần Thơ',
-        SoDienThoai: '0907123456'
-      },
-      {
-        MSNV: 'NV002',
-        HoTenNV: 'Lê Thị Mỹ Hạnh',
-        Password: hashPassword('123456'),
-        Chucvu: 'Thủ thư',
-        Diachi: 'Cái Răng, Cần Thơ',
-        SoDienThoai: '0908765432'
-      }
-    ]);
+    await NhanVien.create({
+      MSNV: 'NV001',
+      HoTenNV: 'Quản trị viên',
+      Password: hashPassword('123456'),
+      Chucvu: 'Admin',
+      Diachi: 'Ninh Kiều, Cần Thơ',
+      SoDienThoai: '0907123456'
+    });
   }
 
   const readerCount = await Docgia.countDocuments();
@@ -133,7 +123,8 @@ export async function seedInitialData() {
         NgaySinh: '2003-05-15',
         Phai: 'Nam',
         DiaChi: 'Xuân Khánh, Ninh Kiều, Cần Thơ',
-        DienThoai: '0918123456'
+        DienThoai: '0918123456',
+        Password: hashPassword('123456')
       },
       {
         MaDocGia: 'DG002',
@@ -142,7 +133,18 @@ export async function seedInitialData() {
         NgaySinh: '2002-11-20',
         Phai: 'Nữ',
         DiaChi: 'An Khánh, Ninh Kiều, Cần Thơ',
-        DienThoai: '0987654321'
+        DienThoai: '0987654321',
+        Password: hashPassword('123456')
+      },
+      {
+        MaDocGia: 'DG003',
+        HoLot: 'Lê Hoàng',
+        Ten: 'Châu',
+        NgaySinh: '2004-02-10',
+        Phai: 'Nam',
+        DiaChi: 'Hưng Lợi, Ninh Kiều, Cần Thơ',
+        DienThoai: '0933221100',
+        Password: hashPassword('123456')
       }
     ]);
   }
