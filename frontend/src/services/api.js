@@ -1,7 +1,7 @@
 const BASE_URL = '/api';
 
 async function request(path, options = {}) {
-  const token = localStorage.getItem('staff_token');
+  const token = options.token || localStorage.getItem('staff_token');
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {})
@@ -17,7 +17,10 @@ async function request(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.message || `Lỗi ${res.status}`);
+    const err = new Error(data.message || `Lỗi ${res.status}`);
+    err.status = res.status;
+    err.payload = data;
+    throw err;
   }
   return data;
 }
@@ -71,6 +74,12 @@ export const api = {
       body: JSON.stringify(payload)
     });
   },
+  toggleLockReader(maDocGia, payload) {
+    return request(`/docgia/${encodeURIComponent(maDocGia)}/khoa`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  },
   deleteReader(maDocGia) {
     return request(`/docgia/${encodeURIComponent(maDocGia)}`, { method: 'DELETE' });
   },
@@ -119,5 +128,8 @@ export const api = {
   },
   readerRegister(payload) {
     return request('/auth/docgia/register', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  getMe(token) {
+    return request('/auth/me', { token });
   }
 };

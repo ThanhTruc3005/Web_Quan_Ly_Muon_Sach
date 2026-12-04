@@ -51,7 +51,21 @@
             class="badge badge-danger"
             style="display: block; padding: 8px 10px; margin-bottom: 12px; font-size: 12px"
           >
-            {{ errorMsg }}
+            <div>{{ errorMsg }}</div>
+            <div v-if="lockedInfo && lockedInfo.totalFine > 0" style="margin-top: 8px">
+              <div>
+                Tổng tiền phạt:
+                <strong class="mono">{{ formatMoney(lockedInfo.totalFine) }}</strong>
+              </div>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                style="margin-top: 6px"
+                @click="showQrModal = true"
+              >
+                Mở QR chuyển khoản tiền phạt
+              </button>
+            </div>
           </div>
 
           <form v-if="mode === 'reader'" class="form-grid" @submit.prevent="submitReaderLogin">
@@ -83,7 +97,7 @@
             </div>
 
             <button type="submit" class="btn btn-primary" :disabled="loading">
-              {{ loading ? 'Đang đăng nhập...' : 'Đăng nhập Độc giả' }}
+              {{ loading ? 'Đang đăng nhập...' : 'Đăng nhập' }}
             </button>
 
             <div style="text-align: center; font-size: 13px; color: var(--muted); margin-top: 6px">
@@ -128,6 +142,14 @@
         </div>
       </div>
     </main>
+
+    <QrPaymentModal
+      :show="showQrModal"
+      :amount="lockedInfo?.totalFine || 0"
+      :ma-doc-gia="lockedInfo?.docGia?.MaDocGia || ''"
+      :overdue-books="lockedInfo?.overdueBooks || []"
+      @close="showQrModal = false"
+    />
   </div>
 </template>
 
@@ -135,11 +157,18 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../services/api.js';
+import QrPaymentModal from '../components/QrPaymentModal.vue';
 
 const router = useRouter();
 const mode = ref('reader');
 const loading = ref(false);
 const errorMsg = ref('');
+const lockedInfo = ref(null);
+const showQrModal = ref(false);
+
+function formatMoney(val) {
+  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
+}
 
 const readerForm = ref({
   identifier: '',
@@ -153,6 +182,7 @@ const adminForm = ref({
 
 async function submitReaderLogin() {
   errorMsg.value = '';
+  lockedInfo.value = null;
   loading.value = true;
   try {
     const res = await api.readerLogin(readerForm.value);
@@ -161,6 +191,9 @@ async function submitReaderLogin() {
     router.push('/');
   } catch (err) {
     errorMsg.value = err.message;
+    if (err.payload && err.payload.locked) {
+      lockedInfo.value = err.payload;
+    }
   } finally {
     loading.value = false;
   }

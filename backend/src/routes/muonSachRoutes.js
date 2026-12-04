@@ -5,6 +5,8 @@ import Docgia from '../models/Docgia.js';
 import { requireStaffAuth } from '../middleware/auth.js';
 
 const router = Router();
+const FINE_PER_DAY = 10000;
+const MAX_ACTIVE_BOOKS = 5;
 
 function toLocalYMD(date) {
   const y = date.getFullYear();
@@ -20,7 +22,7 @@ function addDaysYMD(ymd, days) {
   return toLocalYMD(dt);
 }
 
-function diffDaysYMD(fromYMD, toYMD) {
+export function diffDaysYMD(fromYMD, toYMD) {
   if (!fromYMD || !toYMD) return 0;
   const [y1, m1, d1] = fromYMD.split('-').map(Number);
   const [y2, m2, d2] = toYMD.split('-').map(Number);
@@ -33,7 +35,11 @@ function buildWarningText(bookTitle, maSach, ngayTra, overdueDays) {
   if (overdueDays <= 2) {
     return `Cảnh báo: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Vui lòng hoàn trả sách sớm!`;
   }
-  return `Cảnh báo nghiêm trọng: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Vui lòng trả sách ngay!`;
+  if (overdueDays < 7) {
+    return `Cảnh báo: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Quá hạn 7 ngày sẽ bị khóa tài khoản và phạt 10.000đ/ngày/sách!`;
+  }
+  const fine = overdueDays * FINE_PER_DAY;
+  return `Tài khoản bị khóa: Sách "${bookTitle}" (${maSach}) quá hạn ${overdueDays} ngày (hạn: ${ngayTra}). Tiền phạt: ${fine.toLocaleString('vi-VN')}đ.`;
 }
 
 export async function syncOverdueWarnings() {
@@ -48,21 +54,43 @@ export async function syncOverdueWarnings() {
   const books = await Sach.find({});
   const bookMap = new Map(books.map((b) => [b.MaSach, b.TenSach]));
   const updatedList = [];
+  const lockMap = new Map();
 
   for (const rec of activeBorrows) {
     const overdueDays = diffDaysYMD(rec.NgayTra, today);
     if (overdueDays >= 1) {
       const bookTitle = bookMap.get(rec.MaSach) || rec.MaSach;
       const msg = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
-      if (!rec.CanhBaoQuaHan || rec.NoiDungCanhBao !== msg) {
+      const fine = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
+
+      if (!rec.CanhBaoQuaHan || rec.NoiDungCanhBao !== msg || rec.TienPhat !== fine) {
         rec.CanhBaoQuaHan = true;
         rec.NoiDungCanhBao = msg;
         rec.NgayGuiCanhBao = today;
+        rec.TienPhat = fine;
         await rec.save();
         updatedList.push(rec);
       }
+
+      if (overdueDays >= 7) {
+        const prev = lockMap.get(rec.MaDocGia) || 0;
+        if (overdueDays > prev) {
+          lockMap.set(rec.MaDocGia, overdueDays);
+        }
+      }
     }
   }
+
+  for (const [maDocGia, maxDays] of lockMap.entries()) {
+    await Docgia.findOneAndUpdate(
+      { MaDocGia: maDocGia },
+      {
+        BiKhoa: true,
+        LyDoKhoa: `Tự động khóa do quá hạn trả sách ${maxDays} ngày (>= 7 ngày)`
+      }
+    );
+  }
+
   return updatedList;
 }
 
@@ -75,8 +103,9 @@ router.get('/', async (req, res) => {
     const today = toLocalYMD(new Date());
     const enriched = list.map((item) => {
       const obj = item.toObject();
-      obj.SoNgayQuaHan =
-        obj.TrangThai === 'Đang mượn' ? Math.max(0, diffDaysYMD(obj.NgayTra, today)) : 0;
+      const days = obj.TrangThai === 'Đang mượn' ? Math.max(0, diffDaysYMD(obj.NgayTra, today)) : 0;
+      obj.SoNgayQuaHan = days;
+      obj.TienPhat = obj.TrangThai === 'Đang mượn' ? (days >= 7 ? days * FINE_PER_DAY : 0) : obj.TienPhat || 0;
       return obj;
     });
     return res.json(enriched);
@@ -103,7 +132,17 @@ router.post('/canh-bao-qua-han', requireStaffAuth, async (req, res) => {
         rec.CanhBaoQuaHan = true;
         rec.NoiDungCanhBao = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
         rec.NgayGuiCanhBao = today;
+        rec.TienPhat = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
         await rec.save();
+        if (overdueDays >= 7) {
+          await Docgia.findOneAndUpdate(
+            { MaDocGia: rec.MaDocGia },
+            {
+              BiKhoa: true,
+              LyDoKhoa: `Tự động khóa do quá hạn trả sách ${overdueDays} ngày (>= 7 ngày)`
+            }
+          );
+        }
         count += 1;
       }
     }
@@ -136,6 +175,7 @@ router.post('/:id/canh-bao', requireStaffAuth, async (req, res) => {
     rec.CanhBaoQuaHan = true;
     rec.NoiDungCanhBao = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
     rec.NgayGuiCanhBao = today;
+    rec.TienPhat = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
     await rec.save();
     return res.json(rec);
   } catch (err) {
@@ -145,6 +185,7 @@ router.post('/:id/canh-bao', requireStaffAuth, async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
+    await syncOverdueWarnings();
     const { MaDocGia, MaSachList, MaSach, NgayMuon, NgayTra, docGiaInfo } = req.body;
     const bookIds = Array.isArray(MaSachList) ? MaSachList : MaSach ? [MaSach] : [];
     if (!MaDocGia || bookIds.length === 0 || !NgayMuon) {
@@ -182,6 +223,29 @@ router.post('/', async (req, res) => {
     }
     if (!reader) {
       return res.status(404).json({ message: 'Không tìm thấy mã độc giả' });
+    }
+    if (reader.BiKhoa) {
+      return res.status(403).json({
+        message: `Tài khoản ${reader.MaDocGia} đã bị khóa (${reader.LyDoKhoa || 'Liên hệ quản trị viên'})`
+      });
+    }
+
+    const activeBorrows = await TheoDoiMuonSach.find({
+      MaDocGia: reader.MaDocGia,
+      TrangThai: 'Đang mượn'
+    });
+
+    const hasOverdue = activeBorrows.some((rec) => diffDaysYMD(rec.NgayTra, today) >= 1);
+    if (hasOverdue) {
+      return res.status(403).json({
+        message: 'Độc giả đang có sách quá hạn trả, không được tiếp tục mượn sách mới'
+      });
+    }
+
+    if (activeBorrows.length + bookIds.length > MAX_ACTIVE_BOOKS) {
+      return res.status(400).json({
+        message: `Mỗi độc giả chỉ được mượn tối đa ${MAX_ACTIVE_BOOKS} quyển sách (hiện đang mượn ${activeBorrows.length} quyển)`
+      });
     }
 
     const createdRecords = [];
@@ -228,8 +292,11 @@ router.put('/:id/tra', requireStaffAuth, async (req, res) => {
       return res.status(400).json({ message: 'Phiếu này đã được trả trước đó' });
     }
 
+    const today = toLocalYMD(new Date());
+    const overdueDays = diffDaysYMD(record.NgayTra, today);
+    record.TienPhat = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
     record.TrangThai = 'Đã trả';
-    record.NgayTra = toLocalYMD(new Date());
+    record.NgayTra = today;
     await record.save();
 
     await Sach.findOneAndUpdate({ MaSach: record.MaSach }, { $inc: { SoQuyen: 1 } });

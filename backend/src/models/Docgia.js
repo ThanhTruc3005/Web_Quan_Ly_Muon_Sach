@@ -9,7 +9,9 @@ const docgiaSchema = new mongoose.Schema(
     Phai: { type: String, enum: ['Nam', 'Nữ', 'Khác'], default: 'Nam' },
     DiaChi: { type: String, default: '', trim: true },
     DienThoai: { type: String, required: true, trim: true },
-    Password: { type: String, default: '' }
+    Password: { type: String, default: '' },
+    BiKhoa: { type: Boolean, default: false },
+    LyDoKhoa: { type: String, default: '' }
   },
   { timestamps: true, collection: 'Docgia' }
 );

@@ -9,7 +9,7 @@
         <div class="brand">
           <div class="brand-mark" style="background: var(--text)">TS</div>
           <div>
-            <div class="brand-title">Trạm <span>sách</span> · Quản Trị</div>
+            <div class="brand-title">Trạm sách - Quản Lý</div>
             <div class="brand-sub">
               {{ staff ? `${staff.HoTenNV} (${staff.MSNV}) · ${staff.Chucvu}` : 'Cổng Quản Trị Admin' }}
             </div>
@@ -105,13 +105,7 @@
                   <option value="">Tất cả chủ đề</option>
                   <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
                 </select>
-                <input
-                  v-model="syncQuery"
-                  type="text"
-                  class="input input-sm"
-                  style="max-width: 200px"
-                  placeholder="Từ khóa API (tuỳ chọn)..."
-                />
+                
                 <button
                   class="btn btn-outline btn-sm"
                   :disabled="syncing"
@@ -217,6 +211,7 @@
                     <th>Ngày Mượn</th>
                     <th>Ngày Trả</th>
                     <th>Trạng Thái</th>
+                    <th>Tiền Phạt</th>
                     <th>Xử Lý</th>
                   </tr>
                 </thead>
@@ -255,7 +250,24 @@
                       </div>
                     </td>
                     <td>
-                      <div style="display: flex; gap: 6px">
+                      <span
+                        v-if="rec.TienPhat > 0"
+                        class="mono"
+                        style="color: var(--danger); font-weight: 700"
+                      >
+                        {{ formatMoney(rec.TienPhat) }}
+                      </span>
+                      <span v-else style="color: var(--muted)">0 đ</span>
+                    </td>
+                    <td>
+                      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                        <button
+                          v-if="rec.TienPhat > 0"
+                          class="btn btn-outline btn-sm"
+                          @click="openQrForBorrow(rec)"
+                        >
+                          QR phạt
+                        </button>
                         <button
                           v-if="rec.TrangThai !== 'Đã trả' && rec.SoNgayQuaHan >= 1"
                           class="btn btn-outline btn-sm"
@@ -308,6 +320,7 @@
                     <th>Ngày Sinh</th>
                     <th>Điện Thoại</th>
                     <th>Địa Chỉ</th>
+                    <th>Trạng Thái</th>
                     <th>Thao Tác</th>
                   </tr>
                 </thead>
@@ -321,7 +334,28 @@
                     <td class="mono">{{ r.DienThoai }}</td>
                     <td>{{ r.DiaChi }}</td>
                     <td>
-                      <div style="display: flex; gap: 6px">
+                      <span
+                        class="badge"
+                        :class="r.BiKhoa ? 'badge-danger' : 'badge-success'"
+                      >
+                        {{ r.BiKhoa ? 'Đã khóa' : 'Hoạt động' }}
+                      </span>
+                      <div
+                        v-if="r.BiKhoa && r.LyDoKhoa"
+                        style="font-size: 11px; color: var(--danger); margin-top: 3px; max-width: 180px"
+                      >
+                        {{ r.LyDoKhoa }}
+                      </div>
+                    </td>
+                    <td>
+                      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                        <button
+                          class="btn btn-sm"
+                          :class="r.BiKhoa ? 'btn-success' : 'btn-danger-outline'"
+                          @click="handleToggleLockReader(r)"
+                        >
+                          {{ r.BiKhoa ? 'Mở khóa' : 'Khóa TK' }}
+                        </button>
                         <button class="btn btn-outline btn-sm" @click="openReaderModal(r)">Sửa</button>
                         <button class="btn btn-danger-outline btn-sm" @click="removeReader(r)">Xóa</button>
                       </div>
@@ -660,12 +694,21 @@
         </form>
       </div>
     </div>
+
+    <QrPaymentModal
+      :show="qrModal.show"
+      :amount="qrModal.amount"
+      :ma-doc-gia="qrModal.maDocGia"
+      :overdue-books="qrModal.overdueBooks"
+      @close="qrModal.show = false"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
 import { api } from '../services/api.js';
+import QrPaymentModal from '../components/QrPaymentModal.vue';
 
 function toLocalYMD(date) {
   const y = date.getFullYear();
@@ -714,6 +757,7 @@ const readerModal = ref({ show: false, isEdit: false, data: {} });
 const publisherModal = ref({ show: false, isEdit: false, data: {} });
 const staffModal = ref({ show: false, isEdit: false, data: {} });
 const borrowModal = ref({ show: false, data: {} });
+const qrModal = ref({ show: false, amount: 0, maDocGia: '', overdueBooks: [] });
 
 function showToast(message, type = 'success') {
   toast.value = { message, type };
@@ -972,6 +1016,48 @@ async function handleSendSingleWarning(rec) {
   try {
     await api.sendBorrowWarning(rec._id);
     showToast(`Đã gửi cảnh báo cho ${rec.MaDocGia}`);
+    await loadAll();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function openQrForBorrow(rec) {
+  qrModal.value = {
+    show: true,
+    amount: rec.TienPhat || 0,
+    maDocGia: rec.MaDocGia,
+    overdueBooks: [
+      {
+        MaSach: rec.MaSach,
+        TenSach: getBookTitle(rec.MaSach),
+        SoNgayQuaHan: rec.SoNgayQuaHan || Math.round((rec.TienPhat || 0) / 10000),
+        TienPhat: rec.TienPhat || 0
+      }
+    ]
+  };
+}
+
+async function handleToggleLockReader(r) {
+  if (r.BiKhoa) {
+    if (!confirm(`Mở khóa tài khoản độc giả ${r.MaDocGia}?`)) return;
+    try {
+      await api.toggleLockReader(r.MaDocGia, { BiKhoa: false, LyDoKhoa: '' });
+      showToast(`Đã mở khóa ${r.MaDocGia}`);
+      await loadAll();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+    return;
+  }
+  const reason = prompt(`Nhập lý do khóa tài khoản ${r.MaDocGia}:`, 'Vi phạm quy định thư viện');
+  if (reason === null) return;
+  try {
+    await api.toggleLockReader(r.MaDocGia, {
+      BiKhoa: true,
+      LyDoKhoa: reason.trim() || 'Bị khóa bởi quản trị viên'
+    });
+    showToast(`Đã khóa tài khoản ${r.MaDocGia}`);
     await loadAll();
   } catch (err) {
     showToast(err.message, 'error');

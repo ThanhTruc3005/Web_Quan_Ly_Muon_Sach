@@ -30,6 +30,24 @@ router.post('/', requireStaffAuth, async (req, res) => {
   }
 });
 
+router.put('/:maDocGia/khoa', requireStaffAuth, async (req, res) => {
+  try {
+    const { BiKhoa, LyDoKhoa } = req.body;
+    const reader = await Docgia.findOne({ MaDocGia: req.params.maDocGia });
+    if (!reader) return res.status(404).json({ message: 'Không tìm thấy độc giả' });
+
+    const nextLock = typeof BiKhoa === 'boolean' ? BiKhoa : !reader.BiKhoa;
+    reader.BiKhoa = nextLock;
+    reader.LyDoKhoa = nextLock ? (LyDoKhoa || 'Bị khóa bởi quản trị viên') : '';
+    await reader.save();
+
+    const { Password, ...safe } = reader.toObject();
+    return res.json(safe);
+  } catch (err) {
+    return res.status(400).json({ message: err.message });
+  }
+});
+
 router.put('/:maDocGia', requireStaffAuth, async (req, res) => {
   try {
     const updateData = { ...req.body };

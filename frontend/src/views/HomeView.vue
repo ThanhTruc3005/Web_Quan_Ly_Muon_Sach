@@ -107,11 +107,44 @@
     <main class="main-content">
       <div class="container">
         <div
+          v-if="currentReader?.BiKhoa"
+          style="background: var(--danger-soft); border: 1px solid #fecaca; border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px"
+        >
+          <div>
+            <div style="font-weight: 700; color: var(--danger); font-size: 14px">
+              Tài khoản {{ currentReader.MaDocGia }} đã bị khóa
+            </div>
+            <div style="font-size: 13px; color: var(--text); margin-top: 2px">
+              {{ currentReader.LyDoKhoa || 'Liên hệ quản trị viên để được mở khóa.' }}
+            </div>
+            <div v-if="totalFine > 0" style="font-size: 13px; color: var(--danger); font-weight: 700; margin-top: 4px">
+              Tổng tiền phạt quá hạn (10.000đ/ngày/sách): {{ formatMoney(totalFine) }}
+            </div>
+          </div>
+          <button
+            v-if="totalFine > 0"
+            class="btn btn-primary btn-sm"
+            @click="showQrModal = true"
+          >
+            Mở QR chuyển khoản phạt
+          </button>
+        </div>
+
+        <div
           v-if="overdueWarnings.length > 0"
           style="background: var(--danger-soft); border: 1px solid #fecaca; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px"
         >
-          <div style="font-weight: 700; color: var(--danger); font-size: 14px; margin-bottom: 6px">
-            Cảnh báo quá hạn trả sách ({{ overdueWarnings.length }} cuốn)
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px">
+            <div style="font-weight: 700; color: var(--danger); font-size: 14px">
+              Cảnh báo quá hạn trả sách ({{ overdueWarnings.length }} cuốn) · Không thể mượn thêm sách mới
+            </div>
+            <button
+              v-if="totalFine > 0 && !currentReader?.BiKhoa"
+              class="btn btn-primary btn-sm"
+              @click="showQrModal = true"
+            >
+              Mở QR chuyển khoản phạt ({{ formatMoney(totalFine) }})
+            </button>
           </div>
           <ul style="padding-left: 18px; font-size: 13px; color: var(--text); display: grid; gap: 4px">
             <li v-for="w in overdueWarnings" :key="w._id">
@@ -314,12 +347,29 @@
 
           <div style="border-top: 1px solid var(--border); padding-top: 14px" class="form-grid">
             <template v-if="currentReader">
-              <strong style="font-size: 13px">Thông tin độc giả mượn</strong>
+              <div style="display: flex; justify-content: space-between; align-items: center">
+                <strong style="font-size: 13px">Thông tin độc giả mượn</strong>
+                <span class="badge" :class="activeBorrowCount >= 5 ? 'badge-danger' : 'badge-success'">
+                  Đang mượn: {{ activeBorrowCount }} / 5 quyển
+                </span>
+              </div>
               <div class="info-box" style="margin: 0">
                 <div><strong>Mã ĐG:</strong> <span class="mono">{{ currentReader.MaDocGia }}</span></div>
                 <div><strong>Họ tên:</strong> {{ currentReader.HoLot }} {{ currentReader.Ten }}</div>
                 <div><strong>Điện thoại:</strong> {{ currentReader.DienThoai }}</div>
                 <div><strong>Địa chỉ:</strong> {{ currentReader.DiaChi }}</div>
+              </div>
+
+              <div
+                v-if="currentReader.BiKhoa || overdueWarnings.length > 0"
+                class="badge badge-danger"
+                style="padding: 8px 10px; font-size: 12px"
+              >
+                {{
+                  currentReader.BiKhoa
+                    ? 'Tài khoản đang bị khóa, không thể mượn sách.'
+                    : 'Bạn đang có sách quá hạn trả, không thể mượn thêm.'
+                }}
               </div>
 
               <div class="form-row-2" style="background: var(--warning-soft); padding: 10px; border-radius: 8px">
@@ -371,7 +421,7 @@
           <button
             class="btn btn-primary"
             style="width: 100%"
-            :disabled="!currentReader || borrowCart.length === 0 || submittingBorrow"
+            :disabled="!currentReader || currentReader.BiKhoa || overdueWarnings.length > 0 || borrowCart.length === 0 || submittingBorrow"
             @click="submitBorrowOrder"
           >
             {{ submittingBorrow ? 'Đang gửi phiếu...' : 'Xác nhận mượn sách' }}
@@ -444,6 +494,14 @@
       </div>
     </div>
 
+    <QrPaymentModal
+      :show="showQrModal"
+      :amount="totalFine"
+      :ma-doc-gia="currentReader?.MaDocGia || ''"
+      :overdue-books="overdueFineBooks"
+      @close="showQrModal = false"
+    />
+
     <footer class="footer">
       <div class="container footer-inner">
         <div>Trạm sách · Hệ thống quản lý mượn sách</div>
@@ -464,6 +522,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
 import { api } from '../services/api.js';
+import QrPaymentModal from '../components/QrPaymentModal.vue';
 
 function toLocalYMD(date) {
   const y = date.getFullYear();
@@ -495,6 +554,7 @@ const failedImages = ref({});
 const borrowCart = ref([]);
 const myBorrows = ref([]);
 const historyRecords = ref([]);
+const showQrModal = ref(false);
 const toast = ref({ message: '', type: 'success' });
 
 const currentReader = ref(JSON.parse(localStorage.getItem('docgia') || 'null'));
@@ -608,10 +668,24 @@ const totalDeposit = computed(() =>
   borrowCart.value.reduce((sum, item) => sum + Number(item.DonGia || 0), 0)
 );
 
+const activeBorrowCount = computed(
+  () => myBorrows.value.filter((r) => r.TrangThai === 'Đang mượn').length
+);
+
 const overdueWarnings = computed(() =>
   myBorrows.value.filter(
     (r) => r.TrangThai === 'Đang mượn' && (r.SoNgayQuaHan >= 1 || r.CanhBaoQuaHan)
   )
+);
+
+const overdueFineBooks = computed(() =>
+  overdueWarnings.value
+    .filter((r) => (r.TienPhat || 0) > 0)
+    .map((r) => ({ ...r, TenSach: getBookTitle(r.MaSach) }))
+);
+
+const totalFine = computed(() =>
+  overdueWarnings.value.reduce((sum, r) => sum + Number(r.TienPhat || 0), 0)
 );
 
 function resetFilters() {
@@ -623,6 +697,14 @@ function resetFilters() {
 }
 
 function addToCart(book) {
+  if (currentReader.value?.BiKhoa) {
+    showToast('Tài khoản của bạn đang bị khóa, không thể mượn sách', 'error');
+    return;
+  }
+  if (overdueWarnings.value.length > 0) {
+    showToast('Bạn đang có sách quá hạn trả, không thể mượn thêm', 'error');
+    return;
+  }
   if (book.SoQuyen <= 0) {
     showToast('Sách này hiện đã hết trong kho', 'error');
     return;
@@ -631,8 +713,8 @@ function addToCart(book) {
     showToast('Sách đã có trong phiếu mượn', 'error');
     return;
   }
-  if (borrowCart.value.length >= 5) {
-    showToast('Tối đa 5 cuốn cho mỗi phiếu mượn', 'error');
+  if (activeBorrowCount.value + borrowCart.value.length >= 5) {
+    showToast(`Chỉ được mượn tối đa 5 quyển (đang mượn ${activeBorrowCount.value} quyển)`, 'error');
     return;
   }
   borrowCart.value.push(book);
@@ -690,6 +772,7 @@ async function openHistoryModal() {
 async function fetchData() {
   loading.value = true;
   try {
+    const readerToken = localStorage.getItem('reader_token');
     const requests = [api.getBooks(), api.getPublishers()];
     if (currentReader.value) {
       requests.push(api.getBorrows(currentReader.value.MaDocGia));
@@ -699,6 +782,13 @@ async function fetchData() {
     publishers.value = pubData;
     if (readerBorrows) {
       myBorrows.value = readerBorrows;
+    }
+    if (readerToken && currentReader.value) {
+      const me = await api.getMe(readerToken).catch(() => null);
+      if (me && me.user) {
+        currentReader.value = me.user;
+        localStorage.setItem('docgia', JSON.stringify(me.user));
+      }
     }
   } catch (err) {
     showToast(err.message, 'error');

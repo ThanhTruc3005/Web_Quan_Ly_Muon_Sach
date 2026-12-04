@@ -9,7 +9,8 @@ const theoDoiMuonSachSchema = new mongoose.Schema(
     TrangThai: { type: String, enum: ['Đang mượn', 'Đã trả'], default: 'Đang mượn' },
     CanhBaoQuaHan: { type: Boolean, default: false },
     NoiDungCanhBao: { type: String, default: '' },
-    NgayGuiCanhBao: { type: String, default: '' }
+    NgayGuiCanhBao: { type: String, default: '' },
+    TienPhat: { type: Number, default: 0 }
   },
   { timestamps: true, collection: 'TheoDoiMuonSach' }
 );
