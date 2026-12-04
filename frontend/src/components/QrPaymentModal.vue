@@ -31,7 +31,7 @@
         </div>
 
         <div style="font-size: 12px; color: var(--muted); margin-bottom: 10px">
-          Mã QR chuyển khoản tượng trưng (10.000đ/ngày/sách quá hạn từ 7 ngày)
+          Mã QR chuyển khoản tượng trưng (10.000đ/ngày/sách tính từ ngày quá hạn thứ 7)
         </div>
       </div>
 

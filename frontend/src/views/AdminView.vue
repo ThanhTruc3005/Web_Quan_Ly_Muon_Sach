@@ -174,7 +174,11 @@
                 </strong>
                 Hệ thống tự động cảnh báo khi quá hạn 1-2 ngày hoặc bấm để gửi lại.
               </div>
-              <button class="btn btn-outline btn-sm" @click="handleSendAllWarnings">
+              <button
+                v-if="warnableOverdueCount > 0"
+                class="btn btn-outline btn-sm"
+                @click="handleSendAllWarnings"
+              >
                 Gửi cảnh báo quá hạn
               </button>
             </div>
@@ -260,7 +264,7 @@
                       <span v-else style="color: var(--muted)">0 đ</span>
                     </td>
                     <td>
-                      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                      <div style="display: flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap">
                         <button
                           v-if="rec.TienPhat > 0"
                           class="btn btn-outline btn-sm"
@@ -269,7 +273,7 @@
                           QR phạt
                         </button>
                         <button
-                          v-if="rec.TrangThai !== 'Đã trả' && rec.SoNgayQuaHan >= 1"
+                          v-if="rec.TrangThai !== 'Đã trả' && rec.SoNgayQuaHan >= 1 && !isReaderLocked(rec.MaDocGia) && rec.SoNgayQuaHan < 7"
                           class="btn btn-outline btn-sm"
                           @click="handleSendSingleWarning(rec)"
                         >
@@ -348,7 +352,7 @@
                       </div>
                     </td>
                     <td>
-                      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                      <div style="display: flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap">
                         <button
                           class="btn btn-sm"
                           :class="r.BiKhoa ? 'btn-success' : 'btn-danger-outline'"
@@ -781,6 +785,11 @@ function getReaderName(maDG) {
   return found ? `${found.HoLot} ${found.Ten}` : maDG;
 }
 
+function isReaderLocked(maDG) {
+  const found = readers.value.find((r) => r.MaDocGia === maDG);
+  return Boolean(found?.BiKhoa);
+}
+
 function countBooksByNXB(maNXB) {
   return books.value.filter((b) => b.MaNXB === maNXB).length;
 }
@@ -800,6 +809,17 @@ const pendingCount = computed(() => borrows.value.filter((r) => r.TrangThai !== 
 
 const overdueBorrowsCount = computed(
   () => borrows.value.filter((r) => r.TrangThai === 'Đang mượn' && r.SoNgayQuaHan >= 1).length
+);
+
+const warnableOverdueCount = computed(
+  () =>
+    borrows.value.filter(
+      (r) =>
+        r.TrangThai === 'Đang mượn' &&
+        r.SoNgayQuaHan >= 1 &&
+        r.SoNgayQuaHan < 7 &&
+        !isReaderLocked(r.MaDocGia)
+    ).length
 );
 
 const filteredBooks = computed(() => {

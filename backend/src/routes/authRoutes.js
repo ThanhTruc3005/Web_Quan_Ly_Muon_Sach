@@ -29,7 +29,7 @@ async function getReaderFineSummary(maDocGia) {
 
   for (const b of borrows) {
     const days = Math.max(0, diffDaysYMD(b.NgayTra, today));
-    const fine = days >= 7 ? days * 10000 : b.TienPhat || 0;
+    const fine = days >= 7 ? (days - 6) * 10000 : b.TienPhat || 0;
     if (days >= 1 || fine > 0) {
       totalFine += fine;
       overdueBooks.push({

@@ -36,10 +36,15 @@ function buildWarningText(bookTitle, maSach, ngayTra, overdueDays) {
     return `Cảnh báo: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Vui lòng hoàn trả sách sớm!`;
   }
   if (overdueDays < 7) {
-    return `Cảnh báo: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Quá hạn 7 ngày sẽ bị khóa tài khoản và phạt 10.000đ/ngày/sách!`;
+    return `Cảnh báo: Sách "${bookTitle}" (${maSach}) đã quá hạn trả ${overdueDays} ngày (hạn: ${ngayTra}). Từ ngày quá hạn thứ 7 sẽ bị khóa tài khoản và phạt 10.000đ/ngày/sách!`;
   }
-  const fine = overdueDays * FINE_PER_DAY;
-  return `Tài khoản bị khóa: Sách "${bookTitle}" (${maSach}) quá hạn ${overdueDays} ngày (hạn: ${ngayTra}). Tiền phạt: ${fine.toLocaleString('vi-VN')}đ.`;
+  const fineDays = overdueDays - 6;
+  const fine = fineDays * FINE_PER_DAY;
+  return `Tài khoản bị khóa: Sách "${bookTitle}" (${maSach}) quá hạn ${overdueDays} ngày (hạn: ${ngayTra}). Tính phạt ${fineDays} ngày: ${fine.toLocaleString('vi-VN')}đ.`;
+}
+
+function computeFine(overdueDays) {
+  return overdueDays >= 7 ? (overdueDays - 6) * FINE_PER_DAY : 0;
 }
 
 export async function syncOverdueWarnings() {
@@ -61,7 +66,7 @@ export async function syncOverdueWarnings() {
     if (overdueDays >= 1) {
       const bookTitle = bookMap.get(rec.MaSach) || rec.MaSach;
       const msg = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
-      const fine = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
+      const fine = computeFine(overdueDays);
 
       if (!rec.CanhBaoQuaHan || rec.NoiDungCanhBao !== msg || rec.TienPhat !== fine) {
         rec.CanhBaoQuaHan = true;
@@ -86,7 +91,7 @@ export async function syncOverdueWarnings() {
       { MaDocGia: maDocGia },
       {
         BiKhoa: true,
-        LyDoKhoa: `Tự động khóa do quá hạn trả sách ${maxDays} ngày (>= 7 ngày)`
+        LyDoKhoa: `Tự động khóa do quá hạn trả sách ${maxDays} ngày`
       }
     );
   }
@@ -105,7 +110,7 @@ router.get('/', async (req, res) => {
       const obj = item.toObject();
       const days = obj.TrangThai === 'Đang mượn' ? Math.max(0, diffDaysYMD(obj.NgayTra, today)) : 0;
       obj.SoNgayQuaHan = days;
-      obj.TienPhat = obj.TrangThai === 'Đang mượn' ? (days >= 7 ? days * FINE_PER_DAY : 0) : obj.TienPhat || 0;
+      obj.TienPhat = obj.TrangThai === 'Đang mượn' ? computeFine(days) : obj.TienPhat || 0;
       return obj;
     });
     return res.json(enriched);
@@ -132,14 +137,14 @@ router.post('/canh-bao-qua-han', requireStaffAuth, async (req, res) => {
         rec.CanhBaoQuaHan = true;
         rec.NoiDungCanhBao = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
         rec.NgayGuiCanhBao = today;
-        rec.TienPhat = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
+        rec.TienPhat = computeFine(overdueDays);
         await rec.save();
         if (overdueDays >= 7) {
           await Docgia.findOneAndUpdate(
             { MaDocGia: rec.MaDocGia },
             {
               BiKhoa: true,
-              LyDoKhoa: `Tự động khóa do quá hạn trả sách ${overdueDays} ngày (>= 7 ngày)`
+              LyDoKhoa: `Tự động khóa do quá hạn trả sách ${overdueDays} ngày`
             }
           );
         }
@@ -175,7 +180,7 @@ router.post('/:id/canh-bao', requireStaffAuth, async (req, res) => {
     rec.CanhBaoQuaHan = true;
     rec.NoiDungCanhBao = buildWarningText(bookTitle, rec.MaSach, rec.NgayTra, overdueDays);
     rec.NgayGuiCanhBao = today;
-    rec.TienPhat = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
+    rec.TienPhat = computeFine(overdueDays);
     await rec.save();
     return res.json(rec);
   } catch (err) {
@@ -294,7 +299,7 @@ router.put('/:id/tra', requireStaffAuth, async (req, res) => {
 
     const today = toLocalYMD(new Date());
     const overdueDays = diffDaysYMD(record.NgayTra, today);
-    record.TienPhat = overdueDays >= 7 ? overdueDays * FINE_PER_DAY : 0;
+    record.TienPhat = computeFine(overdueDays);
     record.TrangThai = 'Đã trả';
     record.NgayTra = today;
     await record.save();
